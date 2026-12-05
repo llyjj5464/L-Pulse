@@ -120,10 +120,6 @@ make test
 
 `Tests/LPulseTests` 只覆盖纯函数：nettop 输出解析、速率计算、CPU 计数器差值、内存快照计算、SMC 数值解码，不对真实采样写断言。只有 Command Line Tools 的机器上需要附加 Testing 宏插件参数，`make test` 会自动处理。
 
-## Roadmap
-
-- [ ] 快捷操作模块（当前尚未实现）。
-
 ## 许可证
 
 本项目使用 [GNU General Public License v3.0](LICENSE)，版权 © 2026 Thunder。
