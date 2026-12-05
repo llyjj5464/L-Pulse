@@ -18,6 +18,12 @@ L-Pulse 是一个 macOS 菜单栏工具箱：实时网速、CPU、内存、风�
 - 设置页提供开机自启开关、清洁入口、版本和许可证信息。
 - macOS 26 及以上使用原生液态玻璃，旧系统使用普通材质。
 
+## 截图
+
+<p align="center">
+  <img src="docs/screenshots/panel.png" width="360" alt="L-Pulse 浮窗">
+</p>
+
 ## 环境要求
 
 - macOS 13 及以上。
