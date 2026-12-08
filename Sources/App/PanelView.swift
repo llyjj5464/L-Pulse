@@ -63,10 +63,10 @@ struct PanelView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 24, height: 24)
-                        .background(.quaternary, in: Circle())
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .modifier(GlassChip(shape: AnyShape(Circle())))
                 .accessibilityLabel("收起浮窗")
             }
 
@@ -77,6 +77,7 @@ struct PanelView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .modifier(GlassChip(shape: AnyShape(Capsule().inset(by: 1))))
 
             // .id 让页签切换时整块内容重建，配合 transition 做淡入淡出；
             // 动画由 animatedSelection 的 setter 里的 withAnimation 驱动。
@@ -117,22 +118,27 @@ struct PanelView: View {
     }
 }
 
+/// 窗口内容层里浮动的交互控件（页签选择器、关闭钮）取玻璃态：
+/// liquid-glass.md 允许的例外——玻璃只给临时的交互控件，不进内容层。
+/// 旧系统没有 glassEffect，回退 .quaternary 底。
+struct GlassChip: ViewModifier {
+    let shape: AnyShape
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: shape)
+        } else {
+            content.background(.quaternary, in: shape)
+        }
+    }
+}
+
 struct LiquidGlassBackground: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
+            // 玻璃的边缘高光由系统随背景内容绘制，叠一条静态白边会在浅色背景下发脏
             content
                 .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [.white.opacity(0.28), .white.opacity(0.06)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.5
-                        )
-                }
         } else {
             content
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))

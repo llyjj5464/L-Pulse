@@ -25,7 +25,7 @@ struct FanView: View {
                 Spacer()
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
                     .font(.callout)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.red)
                     .frame(maxWidth: .infinity)
                 Spacer()
             } else if monitor.fans.isEmpty {
@@ -69,7 +69,7 @@ private struct FanRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             LoadBar(fraction: fan.rpm / fan.maxRPM, tint: .teal)
         }
         .accessibilityElement(children: .ignore)

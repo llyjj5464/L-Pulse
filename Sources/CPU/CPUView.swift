@@ -9,7 +9,9 @@ struct CPUView: View {
     @ObservedObject var monitor: CPUMonitor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        // 同名进程（如两个 opencode）的行要显示 PID 才能区分
+        let duplicated = duplicatedProcessNames(monitor.topProcesses.map(\.name))
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("总占用")
@@ -28,7 +30,7 @@ struct CPUView: View {
             if let errorMessage = monitor.errorMessage {
                 Text(errorMessage)
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.red)
             } else if monitor.coreUsages.isEmpty {
                 Spacer()
                 Label("正在采样…", systemImage: "cpu")
@@ -57,15 +59,17 @@ struct CPUView: View {
 
                         VStack(spacing: 2) {
                             ForEach(monitor.topProcesses) { process in
-                                CPUProcessRow(process: process)
+                                CPUProcessRow(process: process, showsPID: duplicated.contains(process.name))
                                     .processRowStyle()
                                     .contextMenu {
-                                        Button("在访达中显示") {
-                                            if let message = ProcessActions.revealInFinder(pid: process.id, name: process.name) {
-                                                ProcessActions.showAlert(title: "无法在访达中显示", message: message)
+                                        // 上下文菜单约定：不可用的项直接隐藏，不用禁用态
+                                        if ProcessActions.executablePath(pid: process.id) != nil {
+                                            Button("在访达中显示") {
+                                                if let message = ProcessActions.revealInFinder(pid: process.id, name: process.name) {
+                                                    ProcessActions.showAlert(title: "无法在访达中显示", message: message)
+                                                }
                                             }
                                         }
-                                        .disabled(ProcessActions.executablePath(pid: process.id) == nil)
 
                                         Button("结束进程…", role: .destructive) {
                                             confirmTermination(process)
@@ -105,7 +109,7 @@ private struct CoreUsageView: View {
                 Text(PercentFormatter.string(usage))
                     .monospacedDigit()
             }
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             LoadBar(fraction: usage, tint: .indigo)
         }
     }
@@ -113,15 +117,13 @@ private struct CoreUsageView: View {
 
 private struct CPUProcessRow: View {
     let process: CPUProcessUsage
+    let showsPID: Bool
 
     var body: some View {
         HStack(spacing: 9) {
             ProcessIcon(icon: process.icon)
 
-            Text(process.name)
-                .font(.system(size: 12, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            ProcessTitle(name: process.name, pid: process.id, showsPID: showsPID)
 
             Spacer(minLength: 4)
 
@@ -131,6 +133,6 @@ private struct CPUProcessRow: View {
                 .foregroundStyle(Color.indigo)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(process.name)，占用 \(PercentFormatter.string(process.usage))")
+        .accessibilityLabel("\(process.name)，进程号 \(process.id)，占用 \(PercentFormatter.string(process.usage))")
     }
 }

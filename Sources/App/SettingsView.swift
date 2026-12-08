@@ -72,7 +72,7 @@ private struct GeneralSettingsView: View {
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.red)
             }
 
             Spacer(minLength: 0)
@@ -245,10 +245,10 @@ struct SettingsView: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 24, height: 24)
-                    .background(.quaternary, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
+            .modifier(GlassChip(shape: AnyShape(Circle())))
             .accessibilityLabel("关闭设置窗口")
         }
         .padding(.horizontal, 16)
@@ -269,19 +269,25 @@ struct SettingsView: View {
 
     private func sidebarItem(_ tab: SettingsTab) -> some View {
         let selected = viewModel.selection == tab
-        return HStack(spacing: 6) {
-            Image(systemName: tab.symbol)
-                .frame(width: 16)
-            Text(tab.title)
-            Spacer(minLength: 0)
+        // 用 Button 而不是 onTapGesture：sidebar 项进得了焦点链，
+        // Full Keyboard Access 和 VoiceOver 才能到达；onTapGesture 只是鼠标手势，没有控件语义
+        return Button {
+            viewModel.selection = tab
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: tab.symbol)
+                    .frame(width: 16)
+                Text(tab.title)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13, weight: selected ? .semibold : .regular))
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-        .font(.system(size: 13, weight: selected ? .semibold : .regular))
-        .foregroundStyle(selected ? Color.white : Color.primary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .onTapGesture { viewModel.selection = tab }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder

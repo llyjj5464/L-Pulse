@@ -9,7 +9,9 @@ struct ContentView: View {
     @ObservedObject var monitor: TrafficMonitor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        // 同名进程（如两个 opencode）的行要显示 PID 才能区分
+        let duplicated = duplicatedProcessNames(monitor.processes.map(\.name))
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 0) {
                 SpeedView(title: "下载", symbol: "arrow.down", value: monitor.totalDownload, color: .indigo)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -21,7 +23,7 @@ struct ContentView: View {
             if let errorMessage = monitor.errorMessage {
                 Text(errorMessage)
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.red)
                     .lineLimit(3)
             } else if monitor.processes.isEmpty {
                 Spacer()
@@ -33,16 +35,17 @@ struct ContentView: View {
             } else {
                 VStack(spacing: 2) {
                     ForEach(monitor.processes) { process in
-                        ProcessRow(process: process)
+                        ProcessRow(process: process, showsPID: duplicated.contains(process.name))
                             .processRowStyle()
                             .contextMenu {
-                                let executablePath = ProcessActions.executablePath(pid: process.id)
-                                Button("在访达中显示") {
-                                    if let message = ProcessActions.revealInFinder(pid: process.id, name: process.name) {
-                                        ProcessActions.showAlert(title: "无法在访达中显示", message: message)
+                                // 上下文菜单约定：取不到可执行文件路径时整项隐藏，不用禁用态
+                                if ProcessActions.executablePath(pid: process.id) != nil {
+                                    Button("在访达中显示") {
+                                        if let message = ProcessActions.revealInFinder(pid: process.id, name: process.name) {
+                                            ProcessActions.showAlert(title: "无法在访达中显示", message: message)
+                                        }
                                     }
                                 }
-                                .disabled(executablePath == nil)
 
                                 Button("结束进程…", role: .destructive) {
                                     confirmTermination(process)
@@ -89,15 +92,13 @@ private struct SpeedView: View {
 
 private struct ProcessRow: View {
     let process: ProcessTraffic
+    let showsPID: Bool
 
     var body: some View {
         HStack(spacing: 9) {
             ProcessIcon(icon: process.icon)
 
-            Text(process.name)
-                .font(.system(size: 12, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            ProcessTitle(name: process.name, pid: process.id, showsPID: showsPID)
 
             Spacer(minLength: 4)
 
@@ -107,7 +108,7 @@ private struct ProcessRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(process.name)，下载 \(SpeedFormatter.string(process.download))，上传 \(SpeedFormatter.string(process.upload))")
+        .accessibilityLabel("\(process.name)，进程号 \(process.id)，下载 \(SpeedFormatter.string(process.download))，上传 \(SpeedFormatter.string(process.upload))")
     }
 }
 
@@ -123,7 +124,7 @@ private struct ProcessSpeed: View {
             Text(SpeedFormatter.string(value))
                 .foregroundStyle(.primary)
         }
-        .font(.system(size: 10, weight: .medium, design: .rounded))
+        .font(.system(size: 11, weight: .medium, design: .rounded))
         .monospacedDigit()
     }
 }

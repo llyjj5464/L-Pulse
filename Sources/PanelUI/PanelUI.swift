@@ -87,6 +87,40 @@ public struct LoadBar: View {
     }
 }
 
+/// 列表中出现多次的进程名。同名进程（如两个 opencode）的行要额外显示 PID 才能区分。
+public func duplicatedProcessNames(_ names: [String]) -> Set<String> {
+    var counts: [String: Int] = [:]
+    for name in names { counts[name, default: 0] += 1 }
+    return Set(counts.filter { $0.value > 1 }.keys)
+}
+
+/// 进程行标题：名称，名称重复时附 PID 加以区分。
+public struct ProcessTitle: View {
+    public let name: String
+    public let pid: Int
+    public let showsPID: Bool
+
+    public init(name: String, pid: Int, showsPID: Bool) {
+        self.name = name
+        self.pid = pid
+        self.showsPID = showsPID
+    }
+
+    public var body: some View {
+        HStack(spacing: 5) {
+            Text(name)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if showsPID {
+                Text("(\(pid))")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 /// 进程行左侧的 27pt 图标；取不到时用占位图标。
 public struct ProcessIcon: View {
     public let icon: NSImage?

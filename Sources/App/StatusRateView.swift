@@ -30,6 +30,8 @@ final class StatusRateView: NSView {
         hostingView.autoresizingMask = [.width, .height]
         hostingView.frame = bounds
         addSubview(hostingView)
+        // 左键开浮窗、右键才有设置/退出——UI 内唯一的提示就是这条 tooltip
+        toolTip = "左键打开或收起浮窗，右键可设置或退出"
         setAccessibilityElement(true)
         setAccessibilityLabel("网络上下行速率，点按打开或收起浮窗")
         setAccessibilityRole(.button)

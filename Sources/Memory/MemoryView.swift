@@ -17,6 +17,8 @@ struct MemoryView: View {
 
     @ViewBuilder
     private var content: some View {
+        // 同名进程（如两个 opencode）的行要显示 PID 才能区分
+        let duplicated = duplicatedProcessNames(monitor.topProcesses.map(\.name))
         VStack(alignment: .leading, spacing: 12) {
             if let snapshot = monitor.snapshot {
                 HStack(alignment: .firstTextBaseline) {
@@ -32,12 +34,13 @@ struct MemoryView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                // 内存构成条随占用变化平滑过渡
+                // 内存构成条：配色与网络页错开（indigo/orange 在网络页表示下行/上行），
+                // 同一个颜色不在两种含义间复用
                 GeometryReader { geo in
                     HStack(spacing: 2) {
-                        segment(snapshot.app, of: snapshot.total, color: .indigo, in: geo.size.width - 6)
-                        segment(snapshot.wired, of: snapshot.total, color: .orange, in: geo.size.width - 6)
-                        segment(snapshot.compressed, of: snapshot.total, color: .purple, in: geo.size.width - 6)
+                        segment(snapshot.app, of: snapshot.total, color: .blue, in: geo.size.width - 6)
+                        segment(snapshot.wired, of: snapshot.total, color: .purple, in: geo.size.width - 6)
+                        segment(snapshot.compressed, of: snapshot.total, color: .pink, in: geo.size.width - 6)
                         Capsule()
                             .fill(.green)
                             .frame(maxWidth: .infinity)
@@ -47,9 +50,9 @@ struct MemoryView: View {
                 .animation(reduceMotionEnabled() ? nil : .easeInOut(duration: 0.35), value: snapshot.usage)
 
                 VStack(spacing: 10) {
-                    MemoryRow(title: "应用内存", value: snapshot.app, color: .indigo)
-                    MemoryRow(title: "联动内存", value: snapshot.wired, color: .orange)
-                    MemoryRow(title: "压缩内存", value: snapshot.compressed, color: .purple)
+                    MemoryRow(title: "应用内存", value: snapshot.app, color: .blue)
+                    MemoryRow(title: "联动内存", value: snapshot.wired, color: .purple)
+                    MemoryRow(title: "压缩内存", value: snapshot.compressed, color: .pink)
                     MemoryRow(title: "可用内存", value: snapshot.available, color: .green)
                 }
                 .padding(.top, 4)
@@ -61,15 +64,17 @@ struct MemoryView: View {
 
                     VStack(spacing: 2) {
                         ForEach(monitor.topProcesses) { process in
-                            MemoryProcessRow(process: process)
+                            MemoryProcessRow(process: process, showsPID: duplicated.contains(process.name))
                                 .processRowStyle()
                                 .contextMenu {
-                                    Button("在访达中显示") {
-                                        if let message = ProcessActions.revealInFinder(pid: process.id, name: process.name) {
-                                            ProcessActions.showAlert(title: "无法在访达中显示", message: message)
+                                    // 上下文菜单约定：不可用的项直接隐藏，不用禁用态
+                                    if ProcessActions.executablePath(pid: process.id) != nil {
+                                        Button("在访达中显示") {
+                                            if let message = ProcessActions.revealInFinder(pid: process.id, name: process.name) {
+                                                ProcessActions.showAlert(title: "无法在访达中显示", message: message)
+                                            }
                                         }
                                     }
-                                    .disabled(ProcessActions.executablePath(pid: process.id) == nil)
 
                                     Button("结束进程…", role: .destructive) {
                                         confirmTermination(process)
@@ -82,7 +87,7 @@ struct MemoryView: View {
             } else if let errorMessage = monitor.errorMessage {
                 Text(errorMessage)
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.red)
             } else {
                 Spacer()
                 Label("正在采样…", systemImage: "memorychip")
@@ -118,15 +123,13 @@ struct MemoryView: View {
 
 private struct MemoryProcessRow: View {
     let process: MemoryProcessUsage
+    let showsPID: Bool
 
     var body: some View {
         HStack(spacing: 9) {
             ProcessIcon(icon: process.icon)
 
-            Text(process.name)
-                .font(.system(size: 12, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            ProcessTitle(name: process.name, pid: process.id, showsPID: showsPID)
 
             Spacer(minLength: 4)
 
@@ -136,7 +139,7 @@ private struct MemoryProcessRow: View {
                 .foregroundStyle(.primary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(process.name)，占用 \(MemoryFormatter.string(process.bytes))")
+        .accessibilityLabel("\(process.name)，进程号 \(process.id)，占用 \(MemoryFormatter.string(process.bytes))")
     }
 }
 
