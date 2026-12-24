@@ -19,6 +19,20 @@ private final class CleaningKeyWindow: NSWindow {
     override var canBecomeKey: Bool { true }
 }
 
+/// 未授权引导窗：按钮回调闭包由 CleaningController 注入。
+private final class CleaningGuidePanel: NSPanel {
+    var onOpenSettings: (() -> Void)?
+    var onDismiss: (() -> Void)?
+
+    @objc func openSettings(_ sender: Any?) {
+        onOpenSettings?()
+    }
+
+    @objc func dismissGuide(_ sender: Any?) {
+        onDismiss?()
+    }
+}
+
 enum CleaningWindows {
     /// 覆盖整屏的透明遮罩；调用方负责 makeKey。
     static func makeKeyOverlay(screen: NSScreen) -> NSWindow {
@@ -70,6 +84,64 @@ enum CleaningWindows {
         panel.onSelect = action
         panel.contentView = NSView(frame: NSRect(origin: .zero, size: size))
         panel.contentView?.addSubview(button)
+        return panel
+    }
+
+    /// 辅助功能未授权时的非阻塞引导窗：不进入模态循环，打开系统设置后立即关闭自身。
+    static func makeAccessibilityGuide(
+        onOpenSettings: @escaping () -> Void,
+        onDismiss: @escaping () -> Void
+    ) -> NSPanel {
+        let size = NSSize(width: 380, height: 200)
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        let panel = CleaningGuidePanel(
+            contentRect: NSRect(
+                x: screen.frame.midX - size.width / 2,
+                y: screen.frame.midY - size.height / 2,
+                width: size.width,
+                height: size.height
+            ),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "辅助功能未授权"
+        // 高于键盘降级遮罩（.statusBar），低于悬浮结束按钮
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+
+        let content = NSView(frame: NSRect(origin: .zero, size: size))
+        let label = NSTextField(wrappingLabelWithString: "当前已降级为基础锁定，部分系统快捷键（如 Cmd+Tab、媒体键）仍可能响应。\n在「辅助功能」（macOS 27 显示为「系统与 App 保护覆盖」）中为 L-Pulse 打开开关后，会自动升级为完全锁定。")
+        label.font = .systemFont(ofSize: 13)
+        label.frame = NSRect(x: 20, y: 76, width: size.width - 40, height: 104)
+        content.addSubview(label)
+
+        let settingsButton = NSButton(title: "打开系统设置", target: nil, action: nil)
+        settingsButton.bezelStyle = .rounded
+        settingsButton.keyEquivalent = "\r"
+        let dismissButton = NSButton(title: "知道了", target: nil, action: nil)
+        dismissButton.bezelStyle = .rounded
+        dismissButton.keyEquivalent = "\u{1b}"
+        panel.onOpenSettings = onOpenSettings
+        panel.onDismiss = onDismiss
+        settingsButton.target = panel
+        settingsButton.action = #selector(CleaningGuidePanel.openSettings(_:))
+        dismissButton.target = panel
+        dismissButton.action = #selector(CleaningGuidePanel.dismissGuide(_:))
+
+        let dismissSize = dismissButton.fittingSize
+        dismissButton.frame = NSRect(x: 20, y: 20, width: dismissSize.width, height: 30)
+        let settingsSize = settingsButton.fittingSize
+        settingsButton.frame = NSRect(
+            x: size.width - settingsSize.width - 20,
+            y: 20,
+            width: max(settingsSize.width, 110),
+            height: 30
+        )
+        content.addSubview(settingsButton)
+        content.addSubview(dismissButton)
+        panel.contentView = content
         return panel
     }
 

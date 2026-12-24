@@ -9,12 +9,4 @@ enum AccessibilityAuthorization {
     static func isTrusted() -> Bool {
         AXIsProcessTrusted()
     }
-
-    /// 弹出系统授权引导。即使用户在弹窗中点了「打开系统设置」，
-    /// 授权实际生效仍需用户手动开关，因此返回值不代表最终状态，用 isTrusted() 复核。
-    @discardableResult
-    static func prompt() -> Bool {
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        return AXIsProcessTrustedWithOptions(options)
-    }
 }

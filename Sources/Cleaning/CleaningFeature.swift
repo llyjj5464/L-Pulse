@@ -57,14 +57,15 @@ final class CleaningController: ObservableObject {
     private var exitButtonPanel: NSPanel?
     private var screenPanels: [NSPanel] = []
     private var screenObserver: NSObjectProtocol?
-    private var didPromptAccessibility = false
+    private var guidePanel: NSPanel?
+    private var permissionCheckTimer: Timer?
 
     /// 返回 true 表示事件级锁定；false 表示已降级为遮罩方案。
     @discardableResult
     func startKeyboardCleaning() -> Bool {
         stop()
         var locked = false
-        if requestAccessibility() {
+        if AccessibilityAuthorization.isTrusted() {
             let lock = KeyboardLock()
             locked = lock.acquire()
             keyboardLock = locked ? lock : nil
@@ -78,41 +79,53 @@ final class CleaningController: ObservableObject {
             let overlay = CleaningWindows.makeKeyOverlay(screen: NSScreen.main ?? NSScreen.screens[0])
             overlay.makeKeyAndOrderFront(nil)
             fallbackOverlay = overlay
-            retryAfterAlert(title: "辅助功能未授权", message: "已降级为基础锁定，部分系统快捷键（如 Cmd+Tab、媒体键）仍可能响应。请授权 L-Pulse 后点「重新检测」升级为完全锁定。")
+            showAccessibilityGuide()
         }
         return locked
     }
 
-    /// 弹降级提示；用户授权后可当场重新检测，成功则拆掉遮罩升级为完全锁定。
-    private func retryAfterAlert(title: String, message: String) {
-        var loop = true
-        while loop {
-            loop = false
-            let alert = NSAlert()
-            alert.messageText = title
-            alert.informativeText = message
-            alert.addButton(withTitle: "打开系统设置")
-            alert.addButton(withTitle: "重新检测")
-            alert.addButton(withTitle: "知道了")
-            switch alert.runModal() {
-            case .alertFirstButtonReturn:
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                    NSWorkspace.shared.open(url)
-                }
-                loop = true // 设置页打开后回来继续引导
-            case .alertSecondButtonReturn:
-                if let lock = keyboardLock ?? ({ let l = KeyboardLock(); keyboardLock = l; return l }()) {
-                    if lock.acquire() {
-                        fallbackOverlay?.orderOut(nil)
-                        fallbackOverlay = nil
-                    } else {
-                        loop = true
-                    }
-                }
-            default:
-                break
-            }
+    /// 非阻塞授权引导：不抢系统设置的焦点，后台每秒复核一次，授权后自动升级为完全锁定。
+    private func showAccessibilityGuide() {
+        let panel = CleaningWindows.makeAccessibilityGuide(
+            onOpenSettings: { [weak self] in
+                self?.openAccessibilitySettings()
+                self?.dismissAccessibilityGuide()
+            },
+            onDismiss: { [weak self] in self?.dismissAccessibilityGuide() }
+        )
+        guidePanel = panel
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+
+        permissionCheckTimer?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            self?.upgradeKeyboardLockIfTrusted()
         }
+        RunLoop.main.add(timer, forMode: .common)
+        permissionCheckTimer = timer
+    }
+
+    private func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func dismissAccessibilityGuide() {
+        guidePanel?.orderOut(nil)
+        guidePanel = nil
+    }
+
+    private func upgradeKeyboardLockIfTrusted() {
+        guard mode == .keyboard, AccessibilityAuthorization.isTrusted() else { return }
+        let lock = KeyboardLock()
+        guard lock.acquire() else { return }
+        keyboardLock = lock
+        fallbackOverlay?.orderOut(nil)
+        fallbackOverlay = nil
+        permissionCheckTimer?.invalidate()
+        permissionCheckTimer = nil
+        dismissAccessibilityGuide()
     }
 
     func startScreenCleaning() {
@@ -141,17 +154,10 @@ final class CleaningController: ObservableObject {
             NotificationCenter.default.removeObserver(screenObserver)
         }
         screenObserver = nil
+        permissionCheckTimer?.invalidate()
+        permissionCheckTimer = nil
+        dismissAccessibilityGuide()
         mode = nil
-    }
-
-    /// 提示一次授权并复核；用户此前已授权则直接通过。
-    private func requestAccessibility() -> Bool {
-        if AccessibilityAuthorization.isTrusted() { return true }
-        if !didPromptAccessibility {
-            didPromptAccessibility = true
-            AccessibilityAuthorization.prompt()
-        }
-        return AccessibilityAuthorization.isTrusted()
     }
 
     private func rebuildScreenPanels() {
@@ -160,21 +166,5 @@ final class CleaningController: ObservableObject {
             CleaningWindows.makeBlackPanel(screen: screen) { [weak self] in self?.stop() }
         }
         screenPanels.forEach { $0.orderFrontRegardless() }
-    }
-
-    private func showAlert(title: String, message: String, showSettingsButton: Bool = false) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        if showSettingsButton {
-            alert.addButton(withTitle: "打开系统设置")
-        }
-        alert.addButton(withTitle: "知道了")
-        // 授权开关不会即时生效，回来后仍需下次清洁时自行复核，这里只负责带用户到设置页
-        if alert.runModal() == .alertFirstButtonReturn && showSettingsButton {
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                NSWorkspace.shared.open(url)
-            }
-        }
     }
 }
